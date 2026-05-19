@@ -17,7 +17,7 @@ import { Footer } from "../../components/footer";
 
 export default function DubLaunchWeekDay1({
   email = "panic@thedis.co",
-  unsubscribeUrl = "https://partners.dub.co/account/settings",
+  unsubscribeUrl = "https://app.dub.co/account/settings",
 }: {
   email: string;
   unsubscribeUrl: string;
