@@ -22,12 +22,12 @@ function CopyRewardToLiveModal({
   setShowModal: (show: boolean) => void;
   reward: RewardProps;
 }) {
-  const { id: workspaceId } = useWorkspace();
-  const { workspaces } = useWorkspaces();
-
   const [selectedGroup, setSelectedGroup] = useState<ComboboxOption | null>(
     null,
   );
+
+  const { id: workspaceId } = useWorkspace();
+  const { workspaces } = useWorkspaces();
 
   const liveWorkspace = workspaces?.find(
     (w) => w.stagingWorkspaceId === workspaceId,
@@ -52,7 +52,7 @@ function CopyRewardToLiveModal({
     onSuccess: () => {
       setShowModal(false);
       setSelectedGroup(null);
-      toast.success("Reward copied to live program group!");
+      toast.success("Reward copied to live program!");
     },
     onError({ error }) {
       toast.error(parseActionError(error, "Failed to copy reward to live"));
@@ -78,40 +78,38 @@ function CopyRewardToLiveModal({
 
       <div className="bg-neutral-50">
         <form onSubmit={onSubmit}>
-          <div className="flex flex-col gap-4 px-4 py-6 text-left sm:px-6">
-            <div>
-              <label className="text-sm font-medium text-neutral-700">
-                Group
-              </label>
-              <div className="mt-2">
-                <Combobox
-                  options={groupOptions}
-                  selected={selectedGroup}
-                  setSelected={setSelectedGroup}
-                  placeholder={
-                    liveGroupsLoading ? "Loading groups..." : "Select a group"
-                  }
-                  searchPlaceholder="Search groups..."
-                  caret
-                  matchTriggerWidth
-                  buttonProps={{
-                    className:
-                      "w-full justify-start border-neutral-300 px-3 data-[state=open]:ring-1 data-[state=open]:ring-neutral-500 data-[state=open]:border-neutral-500 focus:ring-1 focus:ring-neutral-500 focus:border-neutral-500 transition-none",
-                  }}
-                >
-                  {selectedGroup ? (
-                    <span>{selectedGroup.label}</span>
-                  ) : liveGroupsLoading ? (
-                    "Loading groups..."
-                  ) : (
-                    "Select a group"
-                  )}
-                </Combobox>
-              </div>
-              <p className="mt-2 text-xs font-normal text-neutral-500">
-                Select a group with no {reward.event} reward set up
-              </p>
-            </div>
+          <div className="flex flex-col gap-2 px-4 py-6 text-left sm:px-6">
+            <label className="text-sm font-medium text-neutral-700">
+              Group
+            </label>
+
+            <Combobox
+              options={groupOptions}
+              selected={selectedGroup}
+              setSelected={setSelectedGroup}
+              placeholder={
+                liveGroupsLoading ? "Loading groups..." : "Select a group"
+              }
+              searchPlaceholder="Search groups..."
+              caret
+              matchTriggerWidth
+              buttonProps={{
+                className:
+                  "w-full justify-start border-neutral-300 px-3 data-[state=open]:ring-1 data-[state=open]:ring-neutral-500 data-[state=open]:border-neutral-500 focus:ring-1 focus:ring-neutral-500 focus:border-neutral-500 transition-none",
+              }}
+            >
+              {selectedGroup ? (
+                <span>{selectedGroup.label}</span>
+              ) : liveGroupsLoading ? (
+                "Loading groups..."
+              ) : (
+                "Select a group"
+              )}
+            </Combobox>
+
+            <p className="text-xs font-normal text-neutral-500">
+              Select a group with no {reward.event} reward set up
+            </p>
           </div>
 
           <div className="flex items-center justify-end border-t border-neutral-200 px-4 py-4 sm:px-6">
