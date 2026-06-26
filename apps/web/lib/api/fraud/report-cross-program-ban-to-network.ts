@@ -41,7 +41,7 @@ export async function reportCrossProgramBanToNetwork({
   });
 
   if (affectedProgramEnrollments.length === 0) {
-    return;
+    return 0;
   }
 
   // Filter out programs where the partnerCrossProgramBan rule is disabled
@@ -53,7 +53,7 @@ export async function reportCrossProgramBanToNetwork({
   );
 
   if (affectedProgramEnrollments.length === 0) {
-    return;
+    return 0;
   }
 
   await createFraudEvents(
@@ -68,4 +68,6 @@ export async function reportCrossProgramBanToNetwork({
       },
     })),
   );
+
+  return affectedProgramEnrollments.length;
 }
