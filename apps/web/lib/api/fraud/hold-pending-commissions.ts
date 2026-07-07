@@ -10,6 +10,7 @@ export async function holdPendingCommissions(
   programEnrollments: Pick<ProgramEnrollment, "programId" | "partnerId">[],
 ) {
   if (programEnrollments.length === 0) {
+    console.log("No program enrollments to hold pending commissions for");
     return;
   }
 
@@ -36,105 +37,112 @@ export async function holdPendingCommissions(
   };
 
   for (const chunk of chunks) {
-    const pendingCommissions = await prisma.commission.findMany({
-      where: {
-        OR: chunk.map(({ programId, partnerId }) => ({
-          programId,
-          partnerId,
-        })),
-        ...holdEligibleWhere,
-      },
-      select: {
-        id: true,
-        amount: true,
-        earnings: true,
-        status: true,
-        programId: true,
-        partnerId: true,
-        program: {
-          select: {
-            id: true,
-            workspaceId: true,
-          },
-        },
-      },
-    });
-
-    if (pendingCommissions.length === 0) {
-      continue;
-    }
-
-    // Update the status of the commissions to hold
-    const { count: updatedCount } = await prisma.commission.updateMany({
-      where: {
-        id: {
-          in: pendingCommissions.map((c) => c.id),
-        },
-        ...holdEligibleWhere,
-      },
-      data: {
-        status: CommissionStatus.hold,
-      },
-    });
-
-    if (updatedCount === 0) {
-      continue;
-    }
-
-    // updateMany re-checks eligibility, so a commission can change between findMany
-    // and updateMany (e.g. payout processing). Only log/sync rows we actually held.
-    let heldCommissions = pendingCommissions;
-
-    if (updatedCount < pendingCommissions.length) {
-      const pendingCommissionIds = pendingCommissions.map((c) => c.id);
-
-      const heldCommissionIds = await prisma.commission.findMany({
+    while (true) {
+      const pendingCommissions = await prisma.commission.findMany({
         where: {
-          id: {
-            in: pendingCommissionIds,
-          },
-          status: CommissionStatus.hold,
+          OR: chunk.map(({ programId, partnerId }) => ({
+            programId,
+            partnerId,
+          })),
+          ...holdEligibleWhere,
         },
         select: {
           id: true,
+          amount: true,
+          earnings: true,
+          status: true,
+          programId: true,
+          partnerId: true,
+          program: {
+            select: {
+              id: true,
+              workspaceId: true,
+            },
+          },
+        },
+        take: 250,
+      });
+
+      if (pendingCommissions.length === 0) {
+        console.log("No more pending commissions to hold, breaking...");
+        break;
+      }
+
+      // Update the status of the commissions to hold
+      const { count: updatedCount } = await prisma.commission.updateMany({
+        where: {
+          id: {
+            in: pendingCommissions.map((c) => c.id),
+          },
+          ...holdEligibleWhere,
+        },
+        data: {
+          status: CommissionStatus.hold,
         },
       });
 
-      const heldIds = new Set(heldCommissionIds.map(({ id }) => id));
+      if (updatedCount === 0) {
+        console.log("No commissions updated to hold, breaking...");
+        break;
+      }
 
-      heldCommissions = pendingCommissions.filter((c) => heldIds.has(c.id));
-    }
+      console.log(`Updated ${updatedCount} commissions to hold`);
 
-    // Activity logs are scoped to a workspace + program, so batch by program.
-    const commissionsByProgram = groupBy(heldCommissions, (c) => c.programId);
+      // updateMany re-checks eligibility, so a commission's status can change between findMany
+      // and updateMany (i.e. if they're aggregated to a payout). Only log/sync rows we actually held.
+      let heldCommissions = pendingCommissions;
 
-    for (const commissions of Object.values(commissionsByProgram)) {
-      const { id: programId, workspaceId } = commissions[0].program;
+      if (updatedCount < pendingCommissions.length) {
+        const pendingCommissionIds = pendingCommissions.map((c) => c.id);
 
-      await trackCommissionStatusUpdate({
-        workspaceId,
-        programId,
-        commissions,
-        newStatus: CommissionStatus.hold,
-      });
-    }
+        const heldCommissionIds = await prisma.commission.findMany({
+          where: {
+            id: {
+              in: pendingCommissionIds,
+            },
+            status: CommissionStatus.hold,
+          },
+          select: {
+            id: true,
+          },
+        });
 
-    const affectedPairs = [
-      ...new Map(
-        heldCommissions.map((c) => [
-          `${c.programId}:${c.partnerId}`,
-          { programId: c.programId, partnerId: c.partnerId },
-        ]),
-      ).values(),
-    ];
+        const heldIds = new Set(heldCommissionIds.map(({ id }) => id));
 
-    await Promise.all(
-      affectedPairs.map(({ programId, partnerId }) =>
-        syncTotalCommissions({
+        heldCommissions = pendingCommissions.filter((c) => heldIds.has(c.id));
+      }
+
+      // Activity logs are scoped to a workspace + program, so batch by program.
+      const commissionsByProgram = groupBy(heldCommissions, (c) => c.programId);
+
+      for (const commissions of Object.values(commissionsByProgram)) {
+        const { id: programId, workspaceId } = commissions[0].program;
+
+        await trackCommissionStatusUpdate({
+          workspaceId,
           programId,
-          partnerId,
-        }),
-      ),
-    );
+          commissions,
+          newStatus: CommissionStatus.hold,
+        });
+      }
+
+      const affectedPairs = [
+        ...new Map(
+          heldCommissions.map((c) => [
+            `${c.programId}:${c.partnerId}`,
+            { programId: c.programId, partnerId: c.partnerId },
+          ]),
+        ).values(),
+      ];
+
+      await Promise.all(
+        affectedPairs.map(({ programId, partnerId }) =>
+          syncTotalCommissions({
+            programId,
+            partnerId,
+          }),
+        ),
+      );
+    }
   }
 }
