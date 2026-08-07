@@ -11,8 +11,6 @@ const ITERATIONS = 10;
 
 // POST /api/cron/better-auth/migrate-users
 export const POST = withCron(async () => {
-  let totalUpdated = 0;
-
   for (let i = 0; i < ITERATIONS; i++) {
     const { count } = await prisma.user.updateMany({
       where: {
@@ -27,7 +25,7 @@ export const POST = withCron(async () => {
       limit: BATCH_SIZE,
     });
 
-    totalUpdated += count;
+    console.log(`Migrated ${count} users.`);
 
     if (count === 0) {
       return logAndRespond("Finished migrating users.");
